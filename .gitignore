@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.idea/
+.vscode/
+
+# Taramalardan üretilen JSON raporları (istersen bu satırı kaldırabilirsin)
+*-rapor.json
