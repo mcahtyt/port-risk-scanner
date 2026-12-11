@@ -1,9 +1,11 @@
 # Web Güvenlik Tarayıcısı
 
 Bir alan adı veya IP adresi için **açık portları**, bu portlardaki
-**bilinen riskleri**, web sunucusunun **HTTP güvenlik başlıklarını**
-ve **TLS/sertifika** durumunu kontrol eden, bağımsız (saf Python)
-bir komut satırı aracı.
+**bilinen riskleri**, banner/başlıklardan tespit edilen **servis
+sürümlerini ve bilinen CVE eşleşmelerini**, web sunucusunun **HTTP
+güvenlik başlıklarını**, **TLS/sertifika** durumunu ve isteğe bağlı
+olarak **DNS kayıtlarını, alt alan adlarını ve olası origin IP/CDN**
+bilgisini kontrol eden, bağımsız (saf Python) bir komut satırı aracı.
 
 > ⚠️ **Yasal uyarı:** Bu aracı **yalnızca sahibi olduğunuz veya
 > yazılı test izni aldığınız** sistemler üzerinde kullanın. İzinsiz
@@ -30,6 +32,23 @@ bir komut satırı aracı.
 - **TLS/sertifika kontrolü:** Protokol sürümü (eski/zayıf
   TLS 1.0/1.1 uyarısı), sertifika sahibi/veren kurum ve son kullanma
   tarihine kalan gün sayısı raporlanır.
+- **Servis/sürüm tespiti ve CVE eşleştirme:** Banner ve `Server` /
+  `X-Powered-By` başlıklarından ürün ve sürüm bilgisi çıkarılır,
+  küçük/kürate edilmiş bir veri tabanındaki iyi bilinen CVE'lerle
+  (ör. Heartbleed, vsftpd 2.3.4 backdoor, Apache path traversal)
+  karşılaştırılır. Yalnızca bilgilendirme amaçlıdır; istismar kodu
+  içermez.
+- **DNS kayıtları (`--deep`):** A, AAAA, MX, NS, TXT, SOA, CNAME
+  kayıtları sorgulanır (`dnspython` ile, tamamen pasif).
+- **Alt alan adı keşfi (`--deep`):** Yaygın isim listesiyle DNS
+  taraması ve Certificate Transparency (crt.sh) kayıtları üzerinden
+  pasif subdomain keşfi yapılır.
+- **Origin IP / CDN tespiti (`--deep`):** Ana IP'nin bilinen bir
+  CDN/WAF sağlayıcısına (Cloudflare, Akamai, vb.) ait olup olmadığı
+  tahmin edilir; alt alan adı taramasında bulunan ve ana IP'den
+  farklı adresler "olası origin" adayı olarak işaretlenir.
+  `--probe-origin-candidates` ile (ek bir onay adımından sonra) bu
+  adaylar da port taramasına dahil edilebilir.
 - **Raporlama:** Renkli, risk önceliğine göre sıralanmış konsol
   çıktısı; isteğe bağlı olarak makine tarafından okunabilir JSON
   dışa aktarım.
@@ -57,9 +76,19 @@ python main.py example.com --ports 1-1000
 # Belirli portlar + sonucu JSON olarak kaydet
 python main.py example.com --ports 21,22,80,443,3306 --json rapor.json
 
-# Otomasyon/CI içinde çalıştırmak için yetki onayını atlama
+# Derinlemesine keşif: DNS kayıtları + alt alan adları + origin IP/CDN tahmini
+python main.py example.com --deep
+
+# Derinlemesine keşif + bulunan aday origin IP'lerini de porttan tara
+# (ek bir onay sorusu çıkar: o IP'ler için de yetkiniz olduğunu teyit etmelisiniz)
+python main.py example.com --deep --probe-origin-candidates
+
+# crt.sh sorgusu olmadan, yalnızca DNS brute-force ile subdomain keşfi
+python main.py example.com --deep --no-crtsh
+
+# Otomasyon/CI içinde çalıştırmak için tüm yetki onaylarını atlama
 # (SADECE yetkiniz olduğundan eminseniz kullanın)
-python main.py example.com --yes
+python main.py example.com --deep --yes
 ```
 
 Tüm seçenekler için:
@@ -106,6 +135,18 @@ python main.py --help
   yanlış sonuç üretebilir (yanlış pozitif/negatif).
 - Araç; parola deneme, SQL/XSS enjeksiyonu gibi aktif istismar
   teknikleri **içermez ve içermeyecektir**.
+- CVE eşleştirmesi (`scanner/vuln_db.py`) küçük, elle kürate edilmiş
+  bir listedir; kapsamlı bir güvenlik açığı taraması (Nessus/OpenVAS
+  gibi) yerine geçmez ve sürüm karşılaştırması dağıtıma özel
+  backport'ları hesaba katmaz.
+- `--deep` ile bulunan **origin IP adayları kesin değildir** —
+  yalnızca alt alan adı kayıtlarından türetilmiş ipuçlarıdır ve farklı
+  bir sağlayıcıya/üçüncü tarafa ait olabilir. `--probe-origin-candidates`
+  kullanılırken bu adresler için de tarama yetkiniz olduğundan emin
+  olun.
+- crt.sh ve IP-sahiplik sorgusu (ipinfo.io) gibi dış servisler
+  erişilemezse ilgili bölümler sessizce boş/bilinmiyor döner; bu bir
+  hata değildir.
 
 ## Lisans
 
